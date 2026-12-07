@@ -56,11 +56,13 @@ export function buildMcpServer(tools: Tools): McpServer {
   return server;
 }
 
-function tokenMatches(header: string | undefined, token: Buffer): boolean {
-  const match = /^Bearer (.+)$/.exec(header ?? "");
-  if (!match?.[1]) return false;
-  const given = Buffer.from(match[1]);
-  return given.length === token.length && timingSafeEqual(given, token);
+function authFailure(header: string | undefined, token: Buffer): string | undefined {
+  if (!header) return "missing-header";
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  if (!match?.[1]) return "not-bearer";
+  const given = Buffer.from(match[1].trim());
+  if (given.length !== token.length) return `length-mismatch given=${given.length} expected=${token.length}`;
+  return timingSafeEqual(given, token) ? undefined : "value-mismatch";
 }
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
@@ -84,7 +86,11 @@ export function createHttpServer(tools: Tools, token: string): Server {
     try {
       if (req.url === "/healthz") return reply(res, 200, "ok");
       if (req.url !== "/mcp") return reply(res, 404, "not found");
-      if (!tokenMatches(req.headers.authorization, expected)) return reply(res, 401, "unauthorized");
+      const failure = authFailure(req.headers.authorization, expected);
+      if (failure) {
+        process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), event: "auth-failed", reason: failure })}\n`);
+        return reply(res, 401, "unauthorized");
+      }
       if (req.method !== "POST") return reply(res, 405, "method not allowed");
 
       const body = await readJson(req);
