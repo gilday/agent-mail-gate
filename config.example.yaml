@@ -1,0 +1,13 @@
+account:
+  host: imap.mail.me.com
+  port: 993
+  user_file: /run/secrets/imap-user
+  pass_file: /run/secrets/imap-pass
+identity:
+  from: "Your Name <you@example.com>"
+auth:
+  token_file: /run/secrets/bridge-token
+listen_port: 8787
+drafts_folder: Drafts
+folders:
+  Triage: [read, draft-reply]
