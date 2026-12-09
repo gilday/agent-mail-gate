@@ -16,7 +16,10 @@ export const ConfigSchema = z
       })
       .strict(),
     identity: z.object({ from: z.string().min(3) }).strict(),
-    auth: z.object({ token_file: z.string().min(1) }).strict(),
+    auth: z.union([
+      z.object({ mode: z.literal("token").default("token"), token_file: z.string().min(1) }).strict(),
+      z.object({ mode: z.literal("tailscale"), capability: z.string().regex(/^[^/\s]+\/cap\/[^/\s]+$/) }).strict(),
+    ]),
     listen_port: z.number().int().positive().default(8787),
     drafts_folder: z.string().min(1),
     folders: z.record(z.string().min(1), z.array(PermissionSchema).min(1)),

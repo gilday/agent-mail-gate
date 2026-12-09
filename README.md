@@ -2,7 +2,7 @@
 
 A small MCP server that sits between an AI agent and an IMAP mailbox and enforces a folder policy in code. The agent can read the folders you list and save reply drafts. It cannot send, delete, move, flag, or see any other folder.
 
-The IMAP credential lives only on the host running the gate. The agent talks to the gate over MCP with a bearer token.
+The IMAP credential lives only on the host running the gate. The agent talks to the gate over MCP, authenticated by a bearer token or by a Tailscale grant.
 
 ## Policy
 
@@ -38,7 +38,7 @@ The image runs as any non-root user and expects two read-only mounts:
 | Path in container | Contents |
 |---|---|
 | `/etc/agent-mail-gate/config.yaml` | Policy and account settings, see `config.example.yaml` |
-| `/run/secrets/` | One file per secret named in the config: `imap-user`, `imap-pass`, `bridge-token` |
+| `/run/secrets/` | One file per secret named in the config: `imap-user`, `imap-pass`, and `bridge-token` in token mode |
 
 The server listens on port 8787 and writes its audit log to stdout as JSON lines.
 
@@ -50,7 +50,30 @@ docker run -d --read-only --cap-drop ALL \
   ghcr.io/gilday/agent-mail-gate:latest
 ```
 
-The server speaks plain HTTP. Put it behind a reverse proxy or tunnel that restricts who can reach it, and register it in an MCP client as a streamable HTTP server with `Authorization: Bearer <bridge-token>`.
+The server speaks plain HTTP. Put it behind a reverse proxy or tunnel that restricts who can reach it.
+
+## Authentication
+
+`auth.mode` selects how requests are authorized.
+
+**`token`** (default): clients send `Authorization: Bearer <bridge-token>`, compared in constant time against `auth.token_file`.
+
+**`tailscale`**: the gate runs behind `tailscale serve`, which adds a `Tailscale-App-Capabilities` header describing the grants that apply to the caller. A request is accepted when that header holds the capability named in `auth.capability`. Grant it in the tailnet policy to users or tags, and clients send no secret:
+
+```
+{
+  "src": ["gilday@example.com", "tag:agent"],
+  "dst": ["gate-host"],
+  "ip":  ["tcp:8443"],
+  "app": { "example.com/cap/agent-mail-gate": [{}] },
+}
+```
+
+```
+claude mcp add --transport http mail-gate https://gate-host.example.ts.net:8443/mcp
+```
+
+The gate trusts the header unconditionally, so in this mode the listener must be reachable only by `tailscale serve`. Publish the port on the host's loopback (`-p 127.0.0.1:8787:8787`), never on all interfaces. Anything that can reach the port directly can forge the header.
 
 ## Command-line client
 

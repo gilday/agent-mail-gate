@@ -1,5 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { tailscaleAuth, tokenAuth } from "../src/auth.js";
 import { parseConfig } from "../src/config.js";
 import { Policy } from "../src/policy.js";
 import { createHttpServer } from "../src/server.js";
@@ -22,7 +23,7 @@ const store: MailStore = {
   appendDraft: vi.fn(async () => undefined),
 };
 
-const server = createHttpServer(new Tools(new Policy(config), store, () => undefined), "s3cret");
+const server = createHttpServer(new Tools(new Policy(config), store, () => undefined), tokenAuth("s3cret"));
 let url = "";
 
 beforeAll(async () => {
@@ -46,6 +47,39 @@ async function rpc(method: string, params: unknown, token?: string) {
   const data = text.split("\n").find((line) => line.startsWith("data:"));
   return { status: res.status, body: data ? JSON.parse(data.slice(5)) : text };
 }
+
+describe("authenticators", () => {
+  const cap = "example.com/cap/agent-mail-gate";
+  const ts = tailscaleAuth(cap);
+
+  it("accepts a granted capability", () => {
+    expect(ts({ "tailscale-app-capabilities": JSON.stringify({ [cap]: [{}] }) })).toBeUndefined();
+  });
+
+  it("rejects missing, malformed, other, and empty capabilities", () => {
+    expect(ts({})).toBe("missing-capabilities-header");
+    expect(ts({ "tailscale-app-capabilities": "{" })).toBe("malformed-capabilities-header");
+    expect(ts({ "tailscale-app-capabilities": JSON.stringify({ "example.com/cap/other": [{}] }) })).toBe("capability-not-granted");
+    expect(ts({ "tailscale-app-capabilities": JSON.stringify({ [cap]: [] }) })).toBe("capability-not-granted");
+  });
+
+  it("ignores a bearer token in tailscale mode and the capability header in token mode", () => {
+    expect(ts({ authorization: "Bearer s3cret" })).toBeDefined();
+    expect(tokenAuth("s3cret")({ "tailscale-app-capabilities": JSON.stringify({ [cap]: [{}] }) })).toBe("missing-header");
+  });
+});
+
+describe("config", () => {
+  const base = "account: { host: h, user_file: /u, pass_file: /p }\nidentity: { from: \"Me <m@e.com>\" }\ndrafts_folder: D\nfolders: { T: [read] }\n";
+  it("defaults to token mode and accepts tailscale mode", () => {
+    expect(parseConfig(`${base}auth: { token_file: /t }`).auth.mode).toBe("token");
+    expect(parseConfig(`${base}auth: { mode: tailscale, capability: example.com/cap/x }`).auth.mode).toBe("tailscale");
+  });
+  it("rejects mixed or malformed auth", () => {
+    expect(() => parseConfig(`${base}auth: { mode: tailscale, token_file: /t }`)).toThrow();
+    expect(() => parseConfig(`${base}auth: { mode: tailscale, capability: nope }`)).toThrow();
+  });
+});
 
 describe("http server", () => {
   it("rejects requests without the bearer token", async () => {

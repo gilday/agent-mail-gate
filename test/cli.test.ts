@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import type { AddressInfo } from "node:net";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { tokenAuth } from "../src/auth.js";
 import { parseConfig } from "../src/config.js";
 import { Policy } from "../src/policy.js";
 import { createHttpServer } from "../src/server.js";
@@ -26,7 +27,7 @@ const store: MailStore = {
   appendDraft: vi.fn(async () => undefined),
 };
 
-const server = createHttpServer(new Tools(new Policy(config), store, () => undefined), "s3cret");
+const server = createHttpServer(new Tools(new Policy(config), store, () => undefined), tokenAuth("s3cret"));
 let env: NodeJS.ProcessEnv = {};
 
 beforeAll(async () => {

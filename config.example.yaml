@@ -6,7 +6,12 @@ account:
 identity:
   from: "Your Name <you@example.com>"
 auth:
+  mode: token
   token_file: /run/secrets/bridge-token
+# Behind `tailscale serve`, authorize by tailnet grant instead of a shared secret:
+# auth:
+#   mode: tailscale
+#   capability: example.com/cap/agent-mail-gate
 listen_port: 8787
 drafts_folder: Drafts
 folders:

@@ -7,7 +7,7 @@ description: Read the user's mail folders and save reply drafts through the agen
 
 The gate gives you read access to specific mail folders and lets you save reply drafts. The user reviews and sends every draft from their own mail client.
 
-Run the client from the repository root. It needs `AGENT_MAIL_GATE_URL` and `AGENT_MAIL_GATE_TOKEN` in the environment.
+Run the client from the repository root. It needs `AGENT_MAIL_GATE_URL` in the environment, plus `AGENT_MAIL_GATE_TOKEN` when the gate uses token auth.
 
 ```
 node cli/amg.mjs folders                          # folders you may read

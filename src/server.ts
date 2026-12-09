@@ -1,8 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { timingSafeEqual } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
+import type { Authenticator } from "./auth.js";
 import type { Tools, ToolResult } from "./tools.js";
 
 function asContent(result: ToolResult) {
@@ -56,15 +56,6 @@ export function buildMcpServer(tools: Tools): McpServer {
   return server;
 }
 
-function authFailure(header: string | undefined, token: Buffer): string | undefined {
-  if (!header) return "missing-header";
-  const match = /^Bearer\s+(.+)$/i.exec(header);
-  if (!match?.[1]) return "not-bearer";
-  const given = Buffer.from(match[1].trim());
-  if (given.length !== token.length) return `length-mismatch given=${given.length} expected=${token.length}`;
-  return timingSafeEqual(given, token) ? undefined : "value-mismatch";
-}
-
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -80,13 +71,12 @@ function reply(res: ServerResponse, status: number, body: string): void {
   res.writeHead(status, { "content-type": "text/plain" }).end(body);
 }
 
-export function createHttpServer(tools: Tools, token: string): Server {
-  const expected = Buffer.from(token);
+export function createHttpServer(tools: Tools, authenticate: Authenticator): Server {
   return createServer(async (req, res) => {
     try {
       if (req.url === "/healthz") return reply(res, 200, "ok");
       if (req.url !== "/mcp") return reply(res, 404, "not found");
-      const failure = authFailure(req.headers.authorization, expected);
+      const failure = authenticate(req.headers);
       if (failure) {
         process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), event: "auth-failed", reason: failure })}\n`);
         return reply(res, 401, "unauthorized");

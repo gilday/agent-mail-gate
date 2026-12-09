@@ -5,7 +5,7 @@ const usage = `usage:
   amg search <folder> <query> [--limit N]
   amg get <folder> <uid>
   amg draft <folder> <uid>      (reply body on stdin)
-env: AGENT_MAIL_GATE_URL (the /mcp endpoint), AGENT_MAIL_GATE_TOKEN`;
+env: AGENT_MAIL_GATE_URL (the /mcp endpoint); AGENT_MAIL_GATE_TOKEN when the gate uses token auth`;
 
 function fail(message) {
   console.error(message);
@@ -36,11 +36,11 @@ function uid(value) {
 async function call(name, args) {
   const url = process.env.AGENT_MAIL_GATE_URL;
   const token = process.env.AGENT_MAIL_GATE_TOKEN;
-  if (!url || !token) fail("set AGENT_MAIL_GATE_URL and AGENT_MAIL_GATE_TOKEN");
+  if (!url) fail("set AGENT_MAIL_GATE_URL");
   const res = await fetch(url, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${token}`,
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
     },

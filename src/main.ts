@@ -1,3 +1,4 @@
+import { authenticatorFor } from "./auth.js";
 import { loadConfig, readSecret } from "./config.js";
 import { ImapMailStore } from "./imap-store.js";
 import { Policy } from "./policy.js";
@@ -21,7 +22,7 @@ const store = new ImapMailStore(config, {
   pass: readSecret(config.account.pass_file),
 });
 const tools = new Tools(new Policy(config), store, audit);
-const server = createHttpServer(tools, readSecret(config.auth.token_file));
+const server = createHttpServer(tools, authenticatorFor(config.auth));
 
 server.listen(config.listen_port, () => {
   console.log(JSON.stringify({ ts: new Date().toISOString(), event: "listening", port: config.listen_port }));
