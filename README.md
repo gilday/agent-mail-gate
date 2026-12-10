@@ -40,6 +40,17 @@ npm install
 npm run verify
 ```
 
+### iCloud integration test
+
+`test/icloud.integration.test.ts` exercises flag access against a real iCloud mailbox. Use a throwaway account. Create an app-specific password for it and put it in `.env` at the repository root:
+
+```
+AMG_IT_IMAP_USER=someone@icloud.com
+AMG_IT_IMAP_PASS=xxxx-xxxx-xxxx-xxxx
+```
+
+Without these two variables the test prints a warning and skips. `AMG_IT_IMAP_HOST` (default `imap.mail.me.com`) and `AMG_IT_DRAFTS_FOLDER` (default `Drafts`) are optional. The test appends three messages to a temporary `AMG Integration Test` mailbox, saves one reply draft, and deletes everything it created afterward.
+
 ## Image
 
 Pushes to `main` run `npm run verify` in GitHub Actions, then publish a multi-architecture (amd64, arm64) image to `ghcr.io/gilday/agent-mail-gate` tagged `latest` and with the commit SHA. The package is private; pulling it requires a token with `read:packages`.
