@@ -1,11 +1,13 @@
 import { ImapFlow } from "imapflow";
 import mailparser from "mailparser";
 import type { Config } from "./config.js";
-import type { Address, MailStore, MessageDetail, MessageSummary } from "./store.js";
+import { flagColor, type FlagColor } from "./flags.js";
+import type { Address, FlaggedSummary, MailStore, MessageDetail, MessageSummary } from "./store.js";
 
 const { simpleParser } = mailparser;
 
 const MAX_SOURCE_BYTES = 2_000_000;
+const MAX_FLAGGED_PER_FOLDER = 500;
 
 interface Credentials {
   user: string;
@@ -14,6 +16,10 @@ interface Credentials {
 
 function toAddresses(list: { name?: string | undefined; address?: string | undefined }[] | undefined): Address[] {
   return (list ?? []).flatMap((a) => (a.address ? [{ ...(a.name ? { name: a.name } : {}), address: a.address }] : []));
+}
+
+async function selectable(client: ImapFlow) {
+  return (await client.list()).filter((box) => !box.flags.has("\\Noselect") && !box.flags.has("\\NonExistent"));
 }
 
 export class ImapMailStore implements MailStore {
@@ -64,6 +70,43 @@ export class ImapMailStore implements MailStore {
     return out.sort((a, b) => b.uid - a.uid);
   }
 
+  listFolders(): Promise<string[]> {
+    return this.withClient(async (client) => (await selectable(client)).map((box) => box.path));
+  }
+
+  listFlagged(colors: readonly FlagColor[], exclude: readonly string[], limit: number): Promise<FlaggedSummary[]> {
+    return this.withClient(async (client) => {
+      const out: FlaggedSummary[] = [];
+      for (const box of await selectable(client)) {
+        if (exclude.includes(box.path)) continue;
+        const lock = await client.getMailboxLock(box.path, { readOnly: true });
+        try {
+          const uids = ((await client.search({ flagged: true }, { uid: true })) || [])
+            .sort((a, b) => b - a)
+            .slice(0, MAX_FLAGGED_PER_FOLDER);
+          if (uids.length === 0) continue;
+          const query = { uid: true, envelope: true, internalDate: true, flags: true };
+          for await (const msg of client.fetch(uids.join(","), query, { uid: true })) {
+            const flag = flagColor(msg.flags ?? []);
+            if (!flag || !colors.includes(flag)) continue;
+            const date = msg.envelope?.date ?? msg.internalDate;
+            out.push({
+              folder: box.path,
+              uid: msg.uid,
+              flag,
+              subject: msg.envelope?.subject ?? "",
+              from: toAddresses(msg.envelope?.from),
+              date: date ? new Date(date).toISOString() : null,
+            });
+          }
+        } finally {
+          lock.release();
+        }
+      }
+      return out.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")).slice(0, limit);
+    });
+  }
+
   listMessages(folder: string, limit: number, beforeUid?: number): Promise<MessageSummary[]> {
     return this.withReadOnlyFolder(folder, async (client) => {
       const found = (await client.search({ all: true }, { uid: true })) || [];
@@ -85,7 +128,7 @@ export class ImapMailStore implements MailStore {
 
   getMessage(folder: string, uid: number): Promise<MessageDetail | null> {
     return this.withReadOnlyFolder(folder, async (client) => {
-      const msg = await client.fetchOne(String(uid), { uid: true, source: { maxLength: MAX_SOURCE_BYTES } }, { uid: true });
+      const msg = await client.fetchOne(String(uid), { uid: true, flags: true, source: { maxLength: MAX_SOURCE_BYTES } }, { uid: true });
       if (!msg || !msg.source) return null;
       const parsed = await simpleParser(msg.source);
       const references = Array.isArray(parsed.references) ? parsed.references : parsed.references ? [parsed.references] : [];
@@ -98,6 +141,7 @@ export class ImapMailStore implements MailStore {
         date: parsed.date ? parsed.date.toISOString() : null,
         messageId: parsed.messageId ?? null,
         references,
+        flags: [...(msg.flags ?? [])],
         text: parsed.text ?? "",
         attachments: parsed.attachments.map((a) => ({
           filename: a.filename ?? null,

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { z } from "zod";
+import { FLAG_COLORS } from "./flags.js";
 
 export const PermissionSchema = z.enum(["read", "draft-reply"]);
 export type Permission = z.infer<typeof PermissionSchema>;
@@ -23,11 +24,21 @@ export const ConfigSchema = z
     listen_port: z.number().int().positive().default(8787),
     drafts_folder: z.string().min(1),
     folders: z.record(z.string().min(1), z.array(PermissionSchema).min(1)),
+    flags: z.partialRecord(z.enum(FLAG_COLORS), z.array(PermissionSchema).min(1)).default({}),
   })
   .strict()
   .superRefine((cfg, ctx) => {
-    if (Object.keys(cfg.folders).length === 0) {
-      ctx.addIssue({ code: "custom", message: "at least one folder must be configured", path: ["folders"] });
+    if (Object.keys(cfg.folders).length === 0 && Object.keys(cfg.flags).length === 0) {
+      ctx.addIssue({ code: "custom", message: "at least one folder or flag must be configured", path: ["folders"] });
+    }
+    for (const [color, perms] of Object.entries(cfg.flags)) {
+      if (perms.includes("draft-reply") && !perms.includes("read")) {
+        ctx.addIssue({
+          code: "custom",
+          message: "draft-reply requires read, since the reply is derived from a message the agent can read",
+          path: ["flags", color],
+        });
+      }
     }
     for (const [name, perms] of Object.entries(cfg.folders)) {
       if (name === cfg.drafts_folder) {

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const usage = `usage:
   amg folders
+  amg flagged [--limit N]
   amg list <folder> [--limit N] [--before UID]
   amg search <folder> <query> [--limit N]
   amg get <folder> <uid>
@@ -64,6 +65,9 @@ const optional = (key, value) => (value === undefined ? {} : { [key]: value });
 switch (command) {
   case "folders":
     await call("list_folders", {});
+    break;
+  case "flagged":
+    await call("list_flagged", optional("limit", limit));
     break;
   case "list":
     if (!rest[0]) fail(usage);
