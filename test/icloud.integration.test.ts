@@ -52,6 +52,28 @@ function raw(): ImapFlow {
   return new ImapFlow({ host, port: 993, secure: true, auth: { user: user!, pass: pass! }, logger: false });
 }
 
+const anyRun = /^(Re: )?amg-\d+ (orange|blue|plain)$/;
+const thisRun = new RegExp(`^(Re: )?${run} (orange|blue|plain)$`);
+
+async function sweep(client: ImapFlow, owned: RegExp): Promise<void> {
+  for (const box of [folder, drafts]) {
+    const lock = await client.getMailboxLock(box).catch(() => null);
+    if (!lock) continue;
+    try {
+      const candidates = (await client.search({ subject: "amg-" }, { uid: true })) || [];
+      const doomed: number[] = [];
+      if (candidates.length > 0) {
+        for await (const msg of client.fetch(candidates.join(","), { uid: true, envelope: true }, { uid: true })) {
+          if (owned.test(msg.envelope?.subject ?? "")) doomed.push(msg.uid);
+        }
+      }
+      if (doomed.length > 0) await client.messageDelete(doomed.join(","), { uid: true });
+    } finally {
+      lock.release();
+    }
+  }
+}
+
 function toolsFor(flags: string) {
   const config = parseConfig(`
 account: { host: ${host}, user_file: /unused, pass_file: /unused }
@@ -70,7 +92,9 @@ describe.skipIf(!enabled)("iCloud: flag access against a real mailbox", { timeou
     const client = raw();
     await client.connect();
     try {
-      await client.mailboxCreate(folder).catch(() => undefined);
+      await sweep(client, anyRun);
+      await client.mailboxDelete(folder).catch(() => undefined);
+      await client.mailboxCreate(folder);
       for (const [key, m] of Object.entries(messages) as [keyof typeof messages, (typeof messages)[keyof typeof messages]][]) {
         const result = await client.append(folder, rfc822(m.subject), m.flags);
         if (!result || !result.uid) throw new Error(`append of ${key} message returned no uid`);
@@ -92,16 +116,7 @@ describe.skipIf(!enabled)("iCloud: flag access against a real mailbox", { timeou
     const client = raw();
     await client.connect();
     try {
-      for (const box of [folder, drafts]) {
-        const lock = await client.getMailboxLock(box).catch(() => null);
-        if (!lock) continue;
-        try {
-          const found = (await client.search({ subject: run }, { uid: true })) || [];
-          if (found.length > 0) await client.messageDelete(found.join(","), { uid: true });
-        } finally {
-          lock.release();
-        }
-      }
+      await sweep(client, thisRun);
       await client.mailboxDelete(folder).catch(() => undefined);
     } finally {
       await client.logout();
