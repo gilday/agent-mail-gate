@@ -11,7 +11,7 @@ function asContent(result: ToolResult) {
 
 export function buildMcpServer(tools: Tools): McpServer {
   const server = new McpServer({ name: "agent-mail-gate", version: "0.1.0" });
-  const folder = z.string().describe("Folder name exactly as returned by list_folders");
+  const folder = z.string().describe("Folder name exactly as returned by list_folders (or list_flagged)");
   const limit = z.number().int().min(1).max(50).optional();
   const uid = z.number().int().positive();
 
@@ -20,6 +20,17 @@ export function buildMcpServer(tools: Tools): McpServer {
     { description: "List the mail folders you may read." },
     async () => asContent(await tools.listFolders()),
   );
+  if (tools.flagsEnabled) {
+    server.registerTool(
+      "list_flagged",
+      {
+        description:
+          "List messages the user has flagged for you in any folder, newest first. Each entry has the folder and uid to pass to get_message or create_reply_draft.",
+        inputSchema: { limit },
+      },
+      async (args) => asContent(await tools.listFlagged(args)),
+    );
+  }
   server.registerTool(
     "list_messages",
     {

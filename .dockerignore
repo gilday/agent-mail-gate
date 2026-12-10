@@ -6,3 +6,4 @@ secrets
 config.yaml
 test
 .local
+.env

@@ -16,3 +16,6 @@ listen_port: 8787
 drafts_folder: Drafts
 folders:
   Triage: [read, draft-reply]
+# Messages carrying one of these flag colors are readable from any folder except drafts_folder:
+# flags:
+#   orange: [read]

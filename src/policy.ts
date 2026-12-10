@@ -1,4 +1,5 @@
 import type { Config, Permission } from "./config.js";
+import { flagColor, type FlagColor } from "./flags.js";
 
 export class PolicyError extends Error {
   constructor(message: string) {
@@ -32,6 +33,19 @@ export class Policy {
   /** Configured folder names with the given permission, safe to show an agent. */
   folderNames(permission: Permission = "read"): string[] {
     return [...this.byNormalizedName.values()].filter((f) => f.perms.has(permission)).map((f) => f.name);
+  }
+
+  /** Flag colors that grant the permission. */
+  flagColors(permission: Permission = "read"): FlagColor[] {
+    return (Object.entries(this.config.flags) as [FlagColor, Permission[]][])
+      .filter(([, perms]) => perms.includes(permission))
+      .map(([color]) => color);
+  }
+
+  /** True when the message's flag color grants the permission. */
+  flagsGrant(flags: Iterable<string>, permission: Permission): boolean {
+    const color = flagColor(flags);
+    return color !== null && this.flagColors(permission).includes(color);
   }
 
   /** Returns the configured folder name, or throws. Matching is exact. */

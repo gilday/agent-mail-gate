@@ -21,6 +21,8 @@ folders:
 `);
 
 const store: MailStore = {
+  listFolders: vi.fn(async () => []),
+  listFlagged: vi.fn(async () => []),
   listMessages: vi.fn(async () => []),
   searchMessages: vi.fn(async () => []),
   getMessage: vi.fn(async () => null),

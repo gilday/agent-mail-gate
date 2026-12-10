@@ -1,9 +1,11 @@
 import type { AddressInfo } from "node:net";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { tailscaleAuth, tokenAuth } from "../src/auth.js";
 import { parseConfig } from "../src/config.js";
 import { Policy } from "../src/policy.js";
-import { createHttpServer } from "../src/server.js";
+import { buildMcpServer, createHttpServer } from "../src/server.js";
 import type { MailStore } from "../src/store.js";
 import { Tools } from "../src/tools.js";
 
@@ -17,6 +19,8 @@ folders:
 `);
 
 const store: MailStore = {
+  listFolders: vi.fn(async () => []),
+  listFlagged: vi.fn(async () => []),
   listMessages: vi.fn(async () => []),
   searchMessages: vi.fn(async () => []),
   getMessage: vi.fn(async () => null),
@@ -66,6 +70,26 @@ describe("authenticators", () => {
   it("ignores a bearer token in tailscale mode and the capability header in token mode", () => {
     expect(ts({ authorization: "Bearer s3cret" })).toBeDefined();
     expect(tokenAuth("s3cret")({ "tailscale-app-capabilities": JSON.stringify({ [cap]: [{}] }) })).toBe("missing-header");
+  });
+});
+
+describe("flag tool registration", () => {
+  const names = async (flags: string) => {
+    const cfg = parseConfig(
+      `account: { host: h, user_file: /u, pass_file: /p }\nidentity: { from: "Me <m@e.com>" }\ndrafts_folder: D\nfolders: { T: [read] }\nauth: { token_file: /t }\n${flags}`,
+    );
+    const mcp = buildMcpServer(new Tools(new Policy(cfg), store, () => undefined));
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "t", version: "0" });
+    await Promise.all([mcp.connect(a), client.connect(b)]);
+    const listed = (await client.listTools()).tools.map((t) => t.name);
+    await client.close();
+    return listed;
+  };
+
+  it("exposes list_flagged only when a flag grants read", async () => {
+    expect(await names("")).not.toContain("list_flagged");
+    expect(await names("flags: { orange: [read] }")).toContain("list_flagged");
   });
 });
 

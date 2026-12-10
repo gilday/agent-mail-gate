@@ -1,3 +1,4 @@
+import type { Permission } from "./config.js";
 import { buildReplyDraft, DraftError } from "./draft.js";
 import { Policy, PolicyError } from "./policy.js";
 import type { Address, MailStore, MessageDetail } from "./store.js";
@@ -89,6 +90,47 @@ export class Tools {
     );
   }
 
+  get flagsEnabled(): boolean {
+    return this.policy.flagColors("read").length > 0;
+  }
+
+  /**
+   * Allow-listed folders are checked by name alone. Any other folder is only
+   * reachable through a flag: the name must match a server mailbox exactly,
+   * and the fetched message must carry a color that grants the permission.
+   */
+  private async fetchAuthorized(folderArg: unknown, uid: number, permission: Permission): Promise<MessageDetail> {
+    let listed: string | undefined;
+    try {
+      listed = this.policy.resolve(folderArg, permission);
+    } catch (err) {
+      if (!(err instanceof PolicyError) || typeof folderArg !== "string" || this.policy.flagColors(permission).length === 0) {
+        throw err;
+      }
+    }
+    if (listed !== undefined) {
+      const message = await this.store.getMessage(listed, uid);
+      if (!message) throw new PolicyError("no such message in that folder");
+      return message;
+    }
+    if (typeof folderArg !== "string") throw new PolicyError("folder must be a string");
+    const denied = new PolicyError(`message is not available for ${permission}`);
+    const requested = folderArg.normalize("NFC");
+    const folder = (await this.store.listFolders()).find((name) => name.normalize("NFC") === requested);
+    if (folder === undefined || folder === this.policy.draftsFolder) throw denied;
+    const message = await this.store.getMessage(folder, uid);
+    if (!message || !this.policy.flagsGrant(message.flags, permission)) throw denied;
+    return message;
+  }
+
+  listFlagged(args: { limit?: number | undefined }): Promise<ToolResult> {
+    return this.run("list_flagged", {}, async () => {
+      const colors = this.policy.flagColors("read");
+      if (colors.length === 0) throw new PolicyError("flag access is not configured");
+      return JSON.stringify(await this.store.listFlagged(colors, [this.policy.draftsFolder], clampLimit(args.limit)));
+    });
+  }
+
   listMessages(args: { folder: unknown; limit?: number | undefined; before_uid?: number | undefined }): Promise<ToolResult> {
     return this.run("list_messages", { folder: args.folder }, async () => {
       const folder = this.policy.resolve(args.folder, "read");
@@ -106,18 +148,13 @@ export class Tools {
 
   getMessage(args: { folder: unknown; uid: number }): Promise<ToolResult> {
     return this.run("get_message", { folder: args.folder, uid: args.uid }, async () => {
-      const folder = this.policy.resolve(args.folder, "read");
-      const message = await this.store.getMessage(folder, args.uid);
-      if (!message) throw new PolicyError("no such message in that folder");
-      return formatMessage(message);
+      return formatMessage(await this.fetchAuthorized(args.folder, args.uid, "read"));
     });
   }
 
   createReplyDraft(args: { folder: unknown; uid: number; body: string }): Promise<ToolResult> {
     return this.run("create_reply_draft", { folder: args.folder, uid: args.uid }, async () => {
-      const folder = this.policy.resolve(args.folder, "draft-reply");
-      const original = await this.store.getMessage(folder, args.uid);
-      if (!original) throw new PolicyError("no such message in that folder");
+      const original = await this.fetchAuthorized(args.folder, args.uid, "draft-reply");
       const raw = await buildReplyDraft({ original, body: args.body, from: this.policy.fromAddress });
       await this.store.appendDraft(raw);
       return "Draft saved to the Drafts folder. It has not been sent; the user reviews and sends it from their mail client.";
