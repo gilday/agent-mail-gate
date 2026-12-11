@@ -17,7 +17,7 @@ folders:
 
 const message: MessageDetail = {
   uid: 7,
-  subject: "RE: Re: Staff Engineer role\r\nBcc: evil@example.net",
+  subject: "RE: Re: Quarterly report\r\nBcc: evil@example.net",
   from: [{ name: "Rae Sender", address: "rae@sender.example" }],
   to: [{ address: "me@example.com" }],
   replyTo: [],
@@ -132,7 +132,7 @@ describe("buildReplyDraft header safety", () => {
       "MIME-Version",
       "Content-Type",
     ]);
-    expect(headerBlock.match(/^Subject:.*$/m)?.[0]).toMatch(/Re: Staff Engineer role/);
+    expect(headerBlock.match(/^Subject:.*$/m)?.[0]).toMatch(/Re: Quarterly report/);
   });
 
   it("prefers Reply-To and ignores addresses with control characters", async () => {

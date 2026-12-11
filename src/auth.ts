@@ -12,7 +12,7 @@ export function tokenAuth(token: string): Authenticator {
     const match = /^Bearer\s+(.+)$/i.exec(authorization);
     if (!match?.[1]) return "not-bearer";
     const given = Buffer.from(match[1].trim());
-    if (given.length !== expected.length) return `length-mismatch given=${given.length} expected=${expected.length}`;
+    if (given.length !== expected.length) return "length-mismatch";
     return timingSafeEqual(given, expected) ? undefined : "value-mismatch";
   };
 }
