@@ -12,6 +12,8 @@ auth:
 # auth:
 #   mode: tailscale
 #   capability: example.com/cap/agent-mail-gate
+# Defaults to 127.0.0.1. Inside a container, bind 0.0.0.0 and publish the port on the host loopback only.
+listen_host: 0.0.0.0
 listen_port: 8787
 drafts_folder: Drafts
 folders:

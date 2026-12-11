@@ -66,7 +66,7 @@ The image runs as any non-root user and expects two read-only mounts:
 | `/etc/agent-mail-gate/config.yaml` | Policy and account settings, see `config.example.yaml` |
 | `/run/secrets/` | One file per secret named in the config: `imap-user`, `imap-pass`, and `bridge-token` in token mode |
 
-The server listens on port 8787 and writes its audit log to stdout as JSON lines.
+The server listens on `listen_host` (default `127.0.0.1`) and `listen_port` (default 8787), so a containerized deployment sets `listen_host: 0.0.0.0` in its config. It writes its audit log to stdout as JSON lines.
 
 ```
 docker run -d --read-only --cap-drop ALL \

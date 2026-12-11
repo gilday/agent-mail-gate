@@ -24,6 +24,8 @@ const store = new ImapMailStore(config, {
 const tools = new Tools(new Policy(config), store, audit);
 const server = createHttpServer(tools, authenticatorFor(config.auth));
 
-server.listen(config.listen_port, () => {
-  console.log(JSON.stringify({ ts: new Date().toISOString(), event: "listening", port: config.listen_port }));
+server.listen(config.listen_port, config.listen_host, () => {
+  console.log(
+    JSON.stringify({ ts: new Date().toISOString(), event: "listening", host: config.listen_host, port: config.listen_port }),
+  );
 });

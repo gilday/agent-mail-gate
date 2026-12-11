@@ -74,6 +74,11 @@ describe("config validation", () => {
     expect(() => parseConfig(base.replace(/folders:[\s\S]*$/, "folders: {}\n"))).toThrow();
   });
 
+  it("listens on loopback unless configured otherwise", () => {
+    expect(parseConfig(base).listen_host).toBe("127.0.0.1");
+    expect(parseConfig(base + "listen_host: 0.0.0.0\n").listen_host).toBe("0.0.0.0");
+  });
+
   it("rejects unknown keys", () => {
     expect(() => parseConfig(base + "extra: 1\n")).toThrow();
   });

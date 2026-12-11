@@ -21,6 +21,7 @@ export const ConfigSchema = z
       z.object({ mode: z.literal("token").default("token"), token_file: z.string().min(1) }).strict(),
       z.object({ mode: z.literal("tailscale"), capability: z.string().regex(/^[^/\s]+\/cap\/[^/\s]+$/) }).strict(),
     ]),
+    listen_host: z.string().min(1).default("127.0.0.1"),
     listen_port: z.number().int().positive().default(8787),
     drafts_folder: z.string().min(1),
     folders: z.record(z.string().min(1), z.array(PermissionSchema).min(1)),
