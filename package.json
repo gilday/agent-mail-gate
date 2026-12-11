@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Folder-scoped IMAP bridge that lets AI agents read approved folders and save reply drafts, nothing else",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"

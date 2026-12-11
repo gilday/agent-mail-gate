@@ -53,7 +53,9 @@ Without these two variables the test prints a warning and skips. `AMG_IT_IMAP_HO
 
 ## Image
 
-Pushes to `main` run `npm run verify` in GitHub Actions, then publish a multi-architecture (amd64, arm64) image to `ghcr.io/gilday/agent-mail-gate` tagged `latest` and with the commit SHA. The package is private; pulling it requires a token with `read:packages`.
+Every merge to `main` runs `npm run verify` in GitHub Actions, then cuts a release: a `vX.Y.Z` git tag, a GitHub release with generated notes, and a multi-architecture (amd64, arm64) image at `ghcr.io/gilday/agent-mail-gate` tagged `X.Y.Z`, `X.Y`, `X`, `latest`, and the commit SHA. Pin to `X.Y.Z` in production.
+
+The version is derived from the merged PR title's gitmoji: 💥 bumps major, ✨ bumps minor, anything else bumps patch. The git tag is the source of truth; `version` in `package.json` is not kept in sync.
 
 ## Running
 
@@ -71,7 +73,7 @@ docker run -d --read-only --cap-drop ALL \
   -p 127.0.0.1:8787:8787 \
   -v "$PWD/config.yaml:/etc/agent-mail-gate/config.yaml:ro" \
   -v "$PWD/secrets:/run/secrets:ro" \
-  ghcr.io/gilday/agent-mail-gate:latest
+  ghcr.io/gilday/agent-mail-gate:0.1.0
 ```
 
 The server speaks plain HTTP. Put it behind a reverse proxy or tunnel that restricts who can reach it.
@@ -86,7 +88,7 @@ The server speaks plain HTTP. Put it behind a reverse proxy or tunnel that restr
 
 ```
 {
-  "src": ["gilday@example.com", "tag:agent"],
+  "src": ["you@example.com", "tag:agent"],
   "dst": ["gate-host"],
   "ip":  ["tcp:8443"],
   "app": { "example.com/cap/agent-mail-gate": [{}] },
@@ -115,3 +117,7 @@ echo "Thanks, I will take a look." | node cli/amg.mjs draft Triage 42
 ```
 
 Output is the tool result text. The exit code is 1 when the gate refuses a request and 2 for usage or connection errors.
+
+## License
+
+[MIT](LICENSE)
